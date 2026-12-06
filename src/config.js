@@ -42,7 +42,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
   postCaptureOrientation: POST_CAPTURE_ORIENTATION.KEEP_PREVIEW,
   countdownSeconds: 5,
   previewModel: PREVIEW_MODELS.MULTICLASS,
-  captureModel: CAPTURE_MODELS.MODNET,
+  captureModel: CAPTURE_MODELS.PREVIEW,
   smoothPreview: true,
   segmentationThreshold: 0.50,
   bridgeSplitPx: 18, // Bridges narrower than ~18px between large regions split into separate bodies
