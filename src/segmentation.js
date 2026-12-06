@@ -16,6 +16,7 @@ import {
 
 const TASKS_VISION_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs';
 const TASKS_VISION_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm';
+const PLAYABLE_BOTTOM_Y = 640; // Top surface of Stage 1 bottomFloor (prevents spawning inside the floor)
 
 const PREVIEW_MODEL_URLS = {
   [PREVIEW_MODELS.MULTICLASS]:
@@ -111,9 +112,19 @@ export class PersonSegmenter {
         } else if (msg.type === 'error') {
           const st = this.bgModelStatus[msg.modelKey];
           if (st) {
-            st.state = 'error';
-            st.error = msg.error;
-            this.onBgStatusChange?.(msg.modelKey, { ...st });
+            if (!st.retriedOnce) {
+              st.retriedOnce = true;
+              st.state = 'loading';
+              st.error = null;
+              this.onBgStatusChange?.(msg.modelKey, { ...st });
+              setTimeout(() => {
+                this.bgWorker?.postMessage({ type: 'preload', modelKey: msg.modelKey });
+              }, 1500);
+            } else {
+              st.state = 'error';
+              st.error = msg.error;
+              this.onBgStatusChange?.(msg.modelKey, { ...st });
+            }
           }
         } else if (msg.type === 'segmented') {
           const st = this.bgModelStatus[msg.modelKey];
@@ -335,14 +346,18 @@ export class PersonSegmenter {
   _drawCoverVideo(ctx, mirrored) {
     const vw = this.video.videoWidth || STAGE_WIDTH;
     const vh = this.video.videoHeight || STAGE_HEIGHT;
-    const scale = Math.max(STAGE_WIDTH / vw, STAGE_HEIGHT / vh);
+    const targetH = PLAYABLE_BOTTOM_Y;
+    const scale = Math.max(STAGE_WIDTH / vw, targetH / vh);
     const drawW = vw * scale;
     const drawH = vh * scale;
     const dx = (STAGE_WIDTH - drawW) * 0.5;
-    const dy = (STAGE_HEIGHT - drawH) * 0.5;
+    const dy = (targetH - drawH) * 0.5;
 
     ctx.save();
     ctx.clearRect(0, 0, STAGE_WIDTH, STAGE_HEIGHT);
+    ctx.beginPath();
+    ctx.rect(0, 0, STAGE_WIDTH, targetH);
+    ctx.clip();
     if (mirrored) {
       ctx.translate(STAGE_WIDTH, 0);
       ctx.scale(-1, 1);

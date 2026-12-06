@@ -143,7 +143,9 @@ export class OodamaGame {
   startCountdown() {
     if (this.phase !== PHASES.READY) return;
     this.attemptsCount += 1;
-    this.countdownRemainingMs = (this.settings?.countdownSeconds ?? 5) * 1000;
+    const durationMs = (this.settings?.countdownSeconds ?? 5) * 1000;
+    this.countdownRemainingMs = durationMs;
+    this.countdownEndTimeMs = performance.now() + durationMs;
     this._setPhase(PHASES.COUNTDOWN);
   }
 
@@ -277,7 +279,7 @@ export class OodamaGame {
 
     if (this.phase === PHASES.COUNTDOWN) {
       this.livePreviewCanvas = this.segmenter.updateLiveFrame(this.settings);
-      this.countdownRemainingMs -= dtMs;
+      this.countdownRemainingMs = Math.max(0, this.countdownEndTimeMs - performance.now());
       this.callbacks.onCountdownTick?.(Math.max(0, Math.ceil(this.countdownRemainingMs / 1000)));
       if (this.countdownRemainingMs <= 0) {
         this._captureAndSpawnBlocks();

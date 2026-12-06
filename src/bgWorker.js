@@ -10,6 +10,7 @@ const MODNET_REPO = 'Xenova/modnet';
 
 let tfModule = null;
 const loadedModels = new Map();
+const loadingPromises = new Map();
 
 async function getTransformers() {
   if (!tfModule) {
@@ -45,41 +46,77 @@ async function ensureModel(modelKey) {
   if (loadedModels.has(modelKey)) {
     return loadedModels.get(modelKey);
   }
-
-  const tf = await getTransformers();
-  const device = await detectDevice();
-
-  if (modelKey === 'birefnet') {
-    const { AutoModel, AutoProcessor } = tf;
-    const progress_callback = (info) => reportProgress('birefnet', info);
-
-    const model = await AutoModel.from_pretrained(BIREFNET_REPO, {
-      device,
-      dtype: 'fp32',
-      model_file_name: device === 'webgpu' ? 'model_fp16' : 'model',
-      progress_callback,
-    });
-    const processor = await AutoProcessor.from_pretrained(BIREFNET_REPO);
-    const entry = { kind: 'birefnet', device, model, processor };
-    loadedModels.set('birefnet', entry);
-    return entry;
+  if (loadingPromises.has(modelKey)) {
+    return loadingPromises.get(modelKey);
   }
 
-  if (modelKey === 'modnet') {
-    const { pipeline } = tf;
-    const progress_callback = (info) => reportProgress('modnet', info);
+  const promise = (async () => {
+    const tf = await getTransformers();
+    const device = await detectDevice();
 
-    const segmenter = await pipeline('background-removal', MODNET_REPO, {
-      device,
-      dtype: device === 'webgpu' ? 'fp16' : 'q8',
-      progress_callback,
-    });
-    const entry = { kind: 'modnet', device, segmenter };
-    loadedModels.set('modnet', entry);
-    return entry;
+    if (modelKey === 'birefnet') {
+      const { AutoModel, AutoProcessor } = tf;
+      const progress_callback = (info) => reportProgress('birefnet', info);
+
+      const model = await AutoModel.from_pretrained(BIREFNET_REPO, {
+        device,
+        dtype: 'fp32',
+        model_file_name: device === 'webgpu' ? 'model_fp16' : 'model',
+        progress_callback,
+      });
+      const processor = await AutoProcessor.from_pretrained(BIREFNET_REPO);
+      const entry = { kind: 'birefnet', device, model, processor };
+      loadedModels.set('birefnet', entry);
+      return entry;
+    }
+
+    if (modelKey === 'modnet') {
+      const { pipeline, RawImage } = tf;
+      const progress_callback = (info) => reportProgress('modnet', info);
+
+      let activeDevice = device;
+      let segmenter = null;
+      try {
+        segmenter = await pipeline('background-removal', MODNET_REPO, {
+          device: activeDevice,
+          dtype: activeDevice === 'webgpu' ? 'fp32' : 'q8',
+          progress_callback,
+        });
+      } catch (gpuErr) {
+        if (activeDevice === 'webgpu') {
+          console.warn('MODNet WebGPU failed, falling back to WASM:', gpuErr);
+          activeDevice = 'wasm';
+          segmenter = await pipeline('background-removal', MODNET_REPO, {
+            device: 'wasm',
+            dtype: 'q8',
+            progress_callback,
+          });
+        } else {
+          throw gpuErr;
+        }
+      }
+
+      // Pre-compile shaders in background so first capture is fast (< 1s)
+      try {
+        const dummy = new RawImage(new Uint8ClampedArray(64 * 64 * 4), 64, 64, 4);
+        await segmenter(dummy);
+      } catch {
+        // Ignore warmup error
+      }
+      const entry = { kind: 'modnet', device: activeDevice, segmenter };
+      loadedModels.set('modnet', entry);
+      return entry;
+    }
+
+    throw new Error(`Unsupported modelKey: ${modelKey}`);
+  })();
+
+  loadingPromises.set(modelKey, promise);
+  try {
+    return await promise;
+  } finally {
+    loadingPromises.delete(modelKey);
   }
-
-  throw new Error(`Unsupported modelKey: ${modelKey}`);
 }
 
 self.onmessage = async (event) => {

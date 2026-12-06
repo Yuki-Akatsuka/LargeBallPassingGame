@@ -127,7 +127,9 @@ function syncCaptureModelStatusUI() {
     badge.textContent = `準備完了 (${st.device || 'webgpu'})`;
     badge.classList.add('ready');
   } else if (st.state === 'error') {
-    badge.textContent = '読込失敗（プレビュー代用）';
+    const shortErr = st.error ? `: ${String(st.error).slice(0, 36)}` : '';
+    badge.textContent = `読込失敗（タップで再試行）${shortErr}`;
+    badge.title = st.error || '';
     badge.classList.add('error');
   }
 }
@@ -200,11 +202,19 @@ function syncPhaseUI({ phase, result, failReason, attemptsCount, blockCount, cap
     const modelTag =
       captureInfo?.modelUsed && captureInfo.modelUsed !== 'preview'
         ? ` [${captureInfo.modelUsed}(${captureInfo.device}) ${captureInfo.elapsedMs}ms]`
-        : '';
+        : captureInfo?.fallbackReason
+          ? ' [プレビュー代用]'
+          : '';
     el.statusText.textContent = `ブロック落下中（${blockCount}パーツ）${modelTag}`;
   } else if (phase === PHASES.BALL_ROLLING) {
     el.statusDot.classList.add('active');
-    el.statusText.textContent = 'おおだま転がり中！';
+    const modelTag =
+      captureInfo?.modelUsed && captureInfo.modelUsed !== 'preview'
+        ? ` [${captureInfo.modelUsed}(${captureInfo.device}) ${captureInfo.elapsedMs}ms]`
+        : captureInfo?.fallbackReason
+          ? ' [プレビュー代用]'
+          : '';
+    el.statusText.textContent = `おおだま転がり中！${modelTag}`;
   } else if (phase === PHASES.RESULT) {
     const isClear = result === RESULT_TYPES.CLEAR;
     el.resultCard.classList.toggle('fail', !isClear);
@@ -236,7 +246,7 @@ async function connectCameraAndAI() {
         }),
   ]);
 
-  // Preload high-precision capture model in background worker if camera is active
+  // Preload high-precision capture model after MediaPipe init settles to avoid GPU context contention
   if (camOk && !segmenter.virtualMode) {
     segmenter.preloadCaptureModel(settings.captureModel);
   }
@@ -350,6 +360,14 @@ el.captureModelSelect.addEventListener('change', (e) => {
   settings.captureModel = e.target.value;
   applySettingsChange();
   if (!segmenter.virtualMode) {
+    segmenter.preloadCaptureModel(settings.captureModel);
+  }
+});
+
+el.captureModelStatusBadge.addEventListener('click', () => {
+  const st = segmenter.bgModelStatus[settings.captureModel];
+  if (st && st.state === 'error') {
+    st.state = 'idle';
     segmenter.preloadCaptureModel(settings.captureModel);
   }
 });
