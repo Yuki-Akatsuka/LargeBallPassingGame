@@ -14,15 +14,15 @@
     <div class="stage-frame" id="stageFrame">
       <canvas id="gameCanvas" width="1280" height="720" aria-label="おおだまおくり ステージ画面"></canvas>
 
-      <!-- Top HUD -->
-      <header class="hud-top">
-        <div class="status-pill" id="statusPill">
+      <!-- Top HUD (minimal: settings icon only so stage & ball stay unobstructed) -->
+      <header class="hud-top hud-top-right">
+        <div class="status-pill hidden" id="statusPill" aria-hidden="true">
           <span class="status-dot" id="statusDot"></span>
-          <span id="statusText">カメラを準備中...</span>
+          <span id="statusText"></span>
         </div>
 
         <div class="hud-actions">
-          <button type="button" class="icon-btn" id="debugToggleBtn" aria-pressed="false" title="当たり判定デバッグ表示">
+          <button type="button" class="icon-btn hidden" id="debugToggleBtn" aria-pressed="false" title="当たり判定デバッグ表示">
             <span class="btn-icon">🔍</span>
             <span class="btn-label">デバッグ</span>
           </button>
@@ -32,6 +32,18 @@
           </button>
         </div>
       </header>
+
+      <!-- Title / Intro Overlay -->
+      <div class="title-overlay" id="titleOverlay" role="dialog" aria-modal="true">
+        <div class="title-card">
+          <div class="title-ball-badge">🟠</div>
+          <h1 class="game-title">おおだまおくり</h1>
+          <p class="game-desc">ボールが転がって旗にたどり着くように、<br />ポーズを決めて道を作ってね</p>
+          <button type="button" class="primary-cta title-play-btn" id="enterStageBtn">
+            <span class="cta-main">あそぶ</span>
+          </button>
+        </div>
+      </div>
 
       <!-- Camera / AI status warning banner (shown only when camera unavailable or loading) -->
       <div class="alert-banner hidden" id="cameraAlertBanner" role="status">

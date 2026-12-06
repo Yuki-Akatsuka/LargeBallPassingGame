@@ -267,17 +267,30 @@ export function drawStageTerrain(ctx, { showWaitingBall = true, goalReached = fa
 }
 
 /**
- * Draw the active rolling orange big ball (おおだま) with rotation shading.
+ * Draw the active rolling orange big ball (おおだま) with rotation shading and elastic squash-stretch.
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} ballBody
+ * @param {{ squash?: number, squashAngle?: number }} [deform]
  */
-export function drawBigBall(ctx, ballBody) {
+export function drawBigBall(ctx, ballBody, deform = {}) {
   if (!ballBody) return;
   const { x, y } = ballBody.position;
   const r = PHYSICS_CONFIG.ballRadius;
+  const squash = deform.squash || 0;
+  const squashAngle = deform.squashAngle || 0;
 
   ctx.save();
   ctx.translate(x, y);
+
+  // Apply elastic squash along collision normal and volume-preserving stretch perpendicular
+  if (Math.abs(squash) > 0.002) {
+    ctx.rotate(squashAngle);
+    const scaleX = Math.max(0.68, 1 - squash);
+    const scaleY = Math.min(1.32, 1 + squash * 0.85);
+    ctx.scale(scaleX, scaleY);
+    ctx.rotate(-squashAngle);
+  }
+
   ctx.rotate(ballBody.angle);
 
   const grad = ctx.createRadialGradient(-r * 0.3, -r * 0.3, r * 0.15, 0, 0, r);

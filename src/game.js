@@ -60,6 +60,11 @@ export class OodamaGame {
     this.lockFlashAlpha = 0;
     this.attemptsCount = 0;
 
+    // Elastic rubber ball squash-and-stretch state
+    this.ballSquash = 0;
+    this.ballSquashVel = 0;
+    this.ballSquashAngle = 0;
+
     // Loop bookkeeping
     this.rafId = null;
     this.lastFrameTime = 0;
@@ -111,6 +116,9 @@ export class OodamaGame {
     this.failReason = '';
     this.frozenRawFrame = null;
     this.captureInfo = null;
+    this.ballSquash = 0;
+    this.ballSquashVel = 0;
+    this.ballSquashAngle = 0;
     this.roundToken = (this.roundToken || 0) + 1;
 
     Matter.Events.on(this.engine, 'collisionStart', (event) => {
@@ -120,6 +128,19 @@ export class OodamaGame {
         if (labels.includes('big-ball') && labels.includes('goal-flag')) {
           this._finishRound(RESULT_TYPES.CLEAR);
           return;
+        }
+        // Trigger elastic rubber squash impulse on ball impact
+        if (labels.includes('big-ball') && this.ballBody) {
+          const speed = this.ballBody.speed;
+          if (speed > 1.2) {
+            const normal = pair.collision?.normal;
+            this.ballSquashAngle = normal ? Math.atan2(normal.y, normal.x) : Math.PI * 0.5;
+            const impulse = Math.min(0.28, speed * 0.024);
+            if (impulse > Math.abs(this.ballSquash)) {
+              this.ballSquash = impulse;
+              this.ballSquashVel = 0;
+            }
+          }
         }
       }
     });
@@ -272,6 +293,19 @@ export class OodamaGame {
       this.lockFlashAlpha = Math.max(0, this.lockFlashAlpha - dtMs / 400);
     }
 
+    // Damped spring recovery for rubber ball squash-and-stretch
+    if (Math.abs(this.ballSquash) > 0.001 || Math.abs(this.ballSquashVel) > 0.001) {
+      const dtSec = dtMs / 1000;
+      const stiffness = 180;
+      const damping = 14;
+      const accel = -stiffness * this.ballSquash - damping * this.ballSquashVel;
+      this.ballSquashVel += accel * dtSec;
+      this.ballSquash += this.ballSquashVel * dtSec;
+    } else {
+      this.ballSquash = 0;
+      this.ballSquashVel = 0;
+    }
+
     if (this.phase === PHASES.READY) {
       this.livePreviewCanvas = this.segmenter.updateLiveFrame(this.settings);
       return;
@@ -399,7 +433,10 @@ export class OodamaGame {
     });
 
     if (this.ballBody) {
-      drawBigBall(ctx, this.ballBody);
+      drawBigBall(ctx, this.ballBody, {
+        squash: this.ballSquash,
+        squashAngle: this.ballSquashAngle,
+      });
     }
 
     // Layer 3: Debug overlay (collision boxes, split components, COM, velocity)

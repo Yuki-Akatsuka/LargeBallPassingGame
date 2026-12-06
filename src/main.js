@@ -80,6 +80,8 @@ const el = {
 
   portraitHint: document.getElementById('portraitHint'),
   dismissPortraitBtn: document.getElementById('dismissPortraitBtn'),
+  titleOverlay: document.getElementById('titleOverlay'),
+  enterStageBtn: document.getElementById('enterStageBtn'),
 };
 
 const settings = loadSettings();
@@ -436,6 +438,10 @@ el.retryCameraBtn.addEventListener('click', () => {
 
 el.dismissPortraitBtn.addEventListener('click', () => {
   el.portraitHint.classList.add('dismissed');
+});
+
+el.enterStageBtn.addEventListener('click', () => {
+  el.titleOverlay.classList.add('hidden');
 });
 
 // Boot application

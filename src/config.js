@@ -75,13 +75,13 @@ export const PHYSICS_CONFIG = Object.freeze({
   settleHoldMs: 500,
   maxFallDurationMs: 4500,
 
-  // Big orange ball (おおだま)
+  // Big orange ball (おおだま - elastic rubber gym ball)
   ballRadius: 78,
   ballSpawnX: 640,
   ballSpawnY: 106,
-  ballRestitution: 0.28,
-  ballFriction: 0.01,
-  ballFrictionStatic: 0.015,
+  ballRestitution: 0.58,
+  ballFriction: 0.015,
+  ballFrictionStatic: 0.02,
   ballFrictionAir: 0.0015,
   ballDensity: 0.0045,
 
