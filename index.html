@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <title>おおだまおくり（スマホ版プロトタイプ）</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="app-shell">
+    <!-- 16:9 Stage Viewport -->
+    <div class="stage-frame" id="stageFrame">
+      <canvas id="gameCanvas" width="1280" height="720" aria-label="おおだまおくり ステージ画面"></canvas>
+
+      <!-- Top HUD -->
+      <header class="hud-top">
+        <div class="status-pill" id="statusPill">
+          <span class="status-dot" id="statusDot"></span>
+          <span id="statusText">カメラを準備中...</span>
+        </div>
+
+        <div class="hud-actions">
+          <button type="button" class="icon-btn" id="debugToggleBtn" aria-pressed="false" title="当たり判定デバッグ表示">
+            <span class="btn-icon">🔍</span>
+            <span class="btn-label">デバッグ</span>
+          </button>
+          <button type="button" class="icon-btn" id="settingsOpenBtn" title="カメラ・ゲーム設定">
+            <span class="btn-icon">⚙️</span>
+            <span class="btn-label">設定</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Camera / AI status warning banner (shown only when camera unavailable or loading) -->
+      <div class="alert-banner hidden" id="cameraAlertBanner" role="status">
+        <span id="cameraAlertMessage"></span>
+        <div class="alert-actions">
+          <button type="button" class="mini-btn" id="retryCameraBtn">カメラ再接続</button>
+          <button type="button" class="mini-btn accent" id="enableVirtualBtn">カメラなしで試す</button>
+        </div>
+      </div>
+
+      <!-- Virtual Test Pose Quick Bar (visible only in Virtual Test Mode) -->
+      <div class="virtual-bar hidden" id="virtualBar">
+        <span class="virtual-badge">テストシルエット</span>
+        <select id="virtualPoseSelect" aria-label="テストポーズ選択">
+          <option value="diagonal_ramp">斜め誘導ポーズ（クリア例）</option>
+          <option value="upper_bridge">上空ブリッジ（クリア例）</option>
+          <option value="two_people_hands">2人手つなぎ（分割確認）</option>
+          <option value="upright_center">直立ポーズ（失敗例）</option>
+        </select>
+        <button type="button" class="mini-btn" id="exitVirtualBtn">カメラに戻す</button>
+      </div>
+
+      <!-- Large Countdown Overlay (readable from a distance) -->
+      <div class="countdown-overlay hidden" id="countdownOverlay" aria-live="assertive">
+        <div class="countdown-caption">ポーズをきめて！</div>
+        <div class="countdown-number" id="countdownNumber">5</div>
+      </div>
+
+      <!-- High-Precision AI Processing Overlay -->
+      <div class="capturing-overlay hidden" id="capturingOverlay" aria-live="polite">
+        <div class="capturing-pill">
+          <span class="spinner" aria-hidden="true"></span>
+          <span id="capturingText">BiRefNet で人物を高精度切り抜き中...</span>
+        </div>
+      </div>
+
+      <!-- Bottom Primary Controls -->
+      <div class="hud-bottom">
+        <button type="button" class="primary-cta" id="startBtn">
+          <span class="cta-main">スタート</span>
+          <span class="cta-sub" id="startBtnSub">5秒後にポーズ撮影</span>
+        </button>
+
+        <button type="button" class="secondary-cta hidden" id="quickResetBtn">
+          やりなおす
+        </button>
+      </div>
+
+      <!-- Result Overlay -->
+      <div class="result-overlay hidden" id="resultOverlay" role="dialog" aria-modal="true">
+        <div class="result-card" id="resultCard">
+          <div class="result-badge" id="resultBadge">STAGE 1</div>
+          <h1 class="result-title" id="resultTitle">クリア！</h1>
+          <p class="result-message" id="resultMessage">おおだまがゴールにとどいた！</p>
+          <button type="button" class="primary-cta result-retry-btn" id="retryBtn">
+            もう一度
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Settings Drawer / Modal -->
+    <aside class="settings-backdrop hidden" id="settingsBackdrop" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="settings-panel">
+        <div class="settings-header">
+          <h2 id="settingsTitle">カメラ・プロトタイプ設定</h2>
+          <button type="button" class="close-btn" id="settingsCloseBtn" aria-label="閉じる">✕</button>
+        </div>
+
+        <div class="settings-body">
+          <section class="setting-group">
+            <h3>カメラ設定</h3>
+
+            <div class="setting-row">
+              <span class="setting-label">カメラ切替</span>
+              <div class="segmented-control" role="group" aria-label="カメラ切替">
+                <button type="button" class="seg-btn active" data-facing="user" id="facingUserBtn">インカメラ</button>
+                <button type="button" class="seg-btn" data-facing="environment" id="facingEnvBtn">アウトカメラ</button>
+              </div>
+            </div>
+
+            <label class="setting-row toggle-row">
+              <span class="setting-label">左右反転（鏡像プレビュー）</span>
+              <input type="checkbox" id="mirrorPreviewInput" checked />
+            </label>
+
+            <div class="setting-row">
+              <span class="setting-label">撮影後のブロック向き</span>
+              <select id="postCaptureSelect">
+                <option value="keep_preview">プレビューと同じ向き</option>
+                <option value="unmirror">正像に戻す（反転解除）</option>
+              </select>
+            </div>
+          </section>
+
+          <section class="setting-group">
+            <h3>人物切り抜き AI モデル</h3>
+
+            <div class="setting-row">
+              <span class="setting-label">リアルタイムプレビュー</span>
+              <select id="previewModelSelect">
+                <option value="multiclass">MediaPipe Multiclass（高精度・6クラス）</option>
+                <option value="fast">MediaPipe Fast（超軽量）</option>
+              </select>
+            </div>
+
+            <label class="setting-row toggle-row">
+              <span class="setting-label">プレビュー輪郭なめらか補正</span>
+              <input type="checkbox" id="smoothPreviewInput" checked />
+            </label>
+
+            <div class="setting-row">
+              <span class="setting-label">撮影時の本切り抜き</span>
+              <select id="captureModelSelect">
+                <option value="birefnet">BiRefNet-lite（最高精度・WebGPU）</option>
+                <option value="modnet">MODNet（軽量高精度）</option>
+                <option value="preview">プレビューと同じ（即時）</option>
+              </select>
+            </div>
+
+            <div class="setting-row model-status-row">
+              <span class="setting-label">撮影AI状態</span>
+              <span class="model-status-badge" id="captureModelStatusBadge">待機中</span>
+            </div>
+          </section>
+
+          <section class="setting-group">
+            <h3>ゲーム・切り抜き調整</h3>
+
+            <label class="setting-row slider-row">
+              <span class="setting-label">
+                カウントダウン秒数：<strong id="countdownVal">5</strong>秒
+              </span>
+              <input type="range" id="countdownSlider" min="3" max="10" step="1" value="5" />
+            </label>
+
+            <label class="setting-row slider-row">
+              <span class="setting-label">
+                人物切り抜き感度：<strong id="segThresholdVal">0.55</strong>
+              </span>
+              <input type="range" id="segThresholdSlider" min="0.25" max="0.85" step="0.05" value="0.55" />
+            </label>
+
+            <label class="setting-row slider-row">
+              <span class="setting-label">
+                細い接合部の分割幅：<strong id="bridgeSplitVal">18</strong>px
+              </span>
+              <input type="range" id="bridgeSplitSlider" min="0" max="36" step="2" value="18" />
+            </label>
+
+            <label class="setting-row toggle-row">
+              <span class="setting-label">マスク白黒反転（切り抜きが逆のとき）</span>
+              <input type="checkbox" id="invertMaskInput" />
+            </label>
+          </section>
+
+          <section class="setting-group">
+            <h3>検証・デバッグ補助</h3>
+
+            <label class="setting-row toggle-row">
+              <span class="setting-label">当たり判定・分割デバッグ表示</span>
+              <input type="checkbox" id="debugModeInput" />
+            </label>
+
+            <label class="setting-row toggle-row">
+              <span class="setting-label">テストシルエットを使う（カメラなし検証）</span>
+              <input type="checkbox" id="virtualModeInput" />
+            </label>
+          </section>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Portrait Orientation Hint (mobile) -->
+    <div class="portrait-hint" id="portraitHint">
+      <div class="portrait-hint-card">
+        <div class="rotate-icon">📱↻</div>
+        <p>横画面（ランドスケープ）にしてスマホを立てかけて遊んでください</p>
+        <button type="button" class="mini-btn" id="dismissPortraitBtn">このまま表示</button>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
