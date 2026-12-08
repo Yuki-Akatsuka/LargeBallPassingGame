@@ -14,8 +14,9 @@
     <div class="stage-frame" id="stageFrame">
       <canvas id="gameCanvas" width="1280" height="720" aria-label="おおだまおくり ステージ画面"></canvas>
 
-      <!-- Top HUD (minimal: settings icon only so stage & ball stay unobstructed) -->
-      <header class="hud-top hud-top-right">
+      <!-- Top HUD (top-left: stage indicator 1/5, top-right: settings icon) -->
+      <header class="hud-top">
+        <div class="stage-pill" id="stagePill">1/5</div>
         <div class="status-pill hidden" id="statusPill" aria-hidden="true">
           <span class="status-dot" id="statusDot"></span>
           <span id="statusText"></span>
@@ -66,9 +67,13 @@
         <button type="button" class="mini-btn" id="exitVirtualBtn">カメラに戻す</button>
       </div>
 
-      <!-- Large Countdown Overlay (readable from a distance) -->
-      <div class="countdown-overlay hidden" id="countdownOverlay" aria-live="assertive">
-        <div class="countdown-caption">ポーズをきめて！</div>
+      <!-- Telop Overlay (1s prompts) -->
+      <div class="telop-overlay hidden" id="telopOverlay" aria-live="polite">
+        <div class="telop-banner" id="telopText">人ブロックの配置を考えて！</div>
+      </div>
+
+      <!-- Top-Right Countdown Overlay (unobtrusive, readable from a distance) -->
+      <div class="countdown-overlay countdown-top-right hidden" id="countdownOverlay" aria-live="assertive">
         <div class="countdown-number" id="countdownNumber">5</div>
       </div>
 
@@ -80,9 +85,9 @@
         </div>
       </div>
 
-      <!-- Bottom Primary Controls -->
+      <!-- Bottom Primary Controls (Start button removed; automatic flow) -->
       <div class="hud-bottom">
-        <button type="button" class="primary-cta" id="startBtn">
+        <button type="button" class="primary-cta hidden" id="startBtn">
           <span class="cta-main">スタート</span>
           <span class="cta-sub" id="startBtnSub">5秒後にポーズ撮影</span>
         </button>

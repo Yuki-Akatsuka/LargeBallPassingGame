@@ -65,6 +65,23 @@ body {
   justify-content: flex-end;
 }
 
+.stage-pill {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: var(--surface-glass);
+  border: 1.5px solid var(--border-glass);
+  backdrop-filter: blur(8px);
+  color: #ffffff;
+  font-size: clamp(16px, 2.2vw, 22px);
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
 .title-overlay {
   position: absolute;
   inset: 0;
@@ -274,16 +291,51 @@ body {
   border-color: #fed7aa;
 }
 
-/* Large Countdown Overlay (readable from meters away) */
-.countdown-overlay {
+.telop-overlay {
   position: absolute;
   inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 16;
+  padding: 16px;
+}
+
+.telop-banner {
+  padding: clamp(14px, 2.4vw, 24px) clamp(24px, 4vw, 44px);
+  border-radius: 20px;
+  background: rgba(15, 27, 40, 0.86);
+  border: 3px solid #fbbf24;
+  color: #ffffff;
+  font-size: clamp(22px, 3.6vw, 40px);
+  font-weight: 900;
+  text-align: center;
+  text-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Top-Right Countdown Overlay (unobtrusive, readable from meters away) */
+.countdown-overlay.countdown-top-right {
+  position: absolute;
+  top: clamp(54px, 11%, 74px);
+  right: clamp(12px, 3%, 24px);
+  inset: auto;
+  top: clamp(54px, 11%, 74px);
+  right: clamp(12px, 3%, 24px);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   pointer-events: none;
   z-index: 15;
+}
+
+.countdown-overlay.countdown-top-right .countdown-number {
+  min-width: clamp(78px, 11vw, 120px);
+  height: clamp(78px, 11vw, 120px);
+  border-width: 4px;
+  font-size: clamp(44px, 7vw, 76px);
 }
 
 .capturing-overlay {

@@ -16,7 +16,7 @@ import {
 
 const TASKS_VISION_CDN = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/vision_bundle.mjs';
 const TASKS_VISION_WASM = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm';
-const PLAYABLE_BOTTOM_Y = 640; // Top surface of Stage 1 bottomFloor (prevents spawning inside the floor)
+const PLAYABLE_BOTTOM_Y = STAGE_HEIGHT; // Full stage height; per-stage terrain is erased on capture
 
 const PREVIEW_MODEL_URLS = {
   [PREVIEW_MODELS.MULTICLASS]:

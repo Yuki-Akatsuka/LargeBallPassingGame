@@ -13,11 +13,14 @@ import {
   COLORS,
 } from './config.js';
 import {
-  createStage1World,
+  TOTAL_STAGES,
+  MAX_ATTEMPTS_PER_STAGE,
+  createStageWorld,
+  eraseStageTerrainFromCanvas,
   drawStageBackground,
   drawStageTerrain,
   drawBigBall,
-} from './stage1.js';
+} from './stages.js';
 import { createPlayerBlocksFromCanvas } from './silhouettePhysics.js';
 
 const DEBUG_PALETTE = [
@@ -41,8 +44,10 @@ export class OodamaGame {
     this.result = RESULT_TYPES.NONE;
     this.failReason = '';
 
-    // Countdown state
+    // Timed sequence state (wall-clock based)
+    this.phaseEndTimeMs = 0;
     this.countdownRemainingMs = 0;
+    this.countdownEndTimeMs = 0;
     this.shutterFlashAlpha = 0;
 
     // Physics world state
@@ -56,8 +61,12 @@ export class OodamaGame {
     this.settleHoldMs = 0;
     this.rollElapsedMs = 0;
     this.ballStopHoldMs = 0;
+    this.stageAnimMs = 0;
+    this.goalOffsetY = 0;
     this.blocksLocked = false;
     this.lockFlashAlpha = 0;
+    this.currentStage = 1;
+    this.attemptsLeft = MAX_ATTEMPTS_PER_STAGE;
     this.attemptsCount = 0;
 
     // Elastic rubber ball squash-and-stretch state
@@ -98,7 +107,7 @@ export class OodamaGame {
     });
     this.engine.gravity.y = PHYSICS_CONFIG.gravityY;
 
-    this.stageWorld = createStage1World(Matter);
+    this.stageWorld = createStageWorld(Matter, this.currentStage);
     Matter.Composite.add(this.engine.world, [
       ...this.stageWorld.terrainBodies,
       ...this.stageWorld.goalSensors,
@@ -112,6 +121,8 @@ export class OodamaGame {
     this.settleHoldMs = 0;
     this.rollElapsedMs = 0;
     this.ballStopHoldMs = 0;
+    this.stageAnimMs = 0;
+    this.goalOffsetY = 0;
     this.result = RESULT_TYPES.NONE;
     this.failReason = '';
     this.frozenRawFrame = null;
@@ -152,6 +163,9 @@ export class OodamaGame {
       phase: this.phase,
       result: this.result,
       failReason: this.failReason,
+      currentStage: this.currentStage,
+      totalStages: TOTAL_STAGES,
+      attemptsLeft: this.attemptsLeft,
       attemptsCount: this.attemptsCount,
       blockCount: this.playerBlocks.length,
       captureInfo: this.captureInfo,
@@ -159,23 +173,51 @@ export class OodamaGame {
   }
 
   /**
-   * Start countdown phase from READY.
+   * Start a brand-new 5-stage run from Stage 1.
    */
-  startCountdown() {
-    if (this.phase !== PHASES.READY) return;
-    this.attemptsCount += 1;
-    const durationMs = (this.settings?.countdownSeconds ?? 5) * 1000;
-    this.countdownRemainingMs = durationMs;
-    this.countdownEndTimeMs = performance.now() + durationMs;
-    this._setPhase(PHASES.COUNTDOWN);
+  startNewGame() {
+    this.currentStage = 1;
+    this.attemptsLeft = MAX_ATTEMPTS_PER_STAGE;
+    this.startAutoSequence();
   }
 
   /**
-   * Reset back to READY phase for immediate retry.
+   * Advance to the next stage (after clearing current stage).
+   */
+  nextStage() {
+    if (this.currentStage < TOTAL_STAGES) {
+      this.currentStage += 1;
+      this.attemptsLeft = MAX_ATTEMPTS_PER_STAGE;
+    } else {
+      this.currentStage = 1;
+      this.attemptsLeft = MAX_ATTEMPTS_PER_STAGE;
+    }
+    this.startAutoSequence();
+  }
+
+  /**
+   * Begin the automatic 5-step sequence:
+   * 1s stage -> 1s think telop -> 3s pose preview -> 1s countdown telop -> 5s countdown.
+   */
+  startAutoSequence() {
+    this._setupWorld();
+    this.attemptsCount += 1;
+    this.phaseEndTimeMs = performance.now() + 1000;
+    this._setPhase(PHASES.STAGE_INTRO);
+  }
+
+  /**
+   * Legacy alias for compatibility.
+   */
+  startCountdown() {
+    this.startAutoSequence();
+  }
+
+  /**
+   * Reset and immediately start the automatic sequence for retry.
    */
   resetToReady() {
-    this._setupWorld();
-    this._setPhase(PHASES.READY);
+    this.startAutoSequence();
   }
 
   async _captureAndSpawnBlocks() {
@@ -199,6 +241,9 @@ export class OodamaGame {
       fallbackReason: captureRes.fallbackReason,
     };
     this.frozenRawFrame = null;
+
+    // Exclude any person pixels overlapping the green platforms so blocks never pop out
+    eraseStageTerrainFromCanvas(captureRes.snapshotCanvas, this.currentStage);
 
     const blocks = createPlayerBlocksFromCanvas(Matter, captureRes.snapshotCanvas, {
       bridgeSplitPx: this.settings?.bridgeSplitPx ?? 18,
@@ -263,6 +308,9 @@ export class OodamaGame {
     if (this.phase === PHASES.RESULT) return;
     this.result = resultType;
     this.failReason = failReason;
+    if (resultType === RESULT_TYPES.FAIL) {
+      this.attemptsLeft = Math.max(0, this.attemptsLeft - 1);
+    }
     this._setPhase(PHASES.RESULT);
   }
 
@@ -306,8 +354,67 @@ export class OodamaGame {
       this.ballSquashVel = 0;
     }
 
+    if (this.phase !== PHASES.READY && this.phase !== PHASES.RESULT) {
+      this.stageAnimMs += dtMs;
+      if (this.stageWorld?.movingGoal) {
+        const { platformIndex, amplitudeY, oneWayMs } = this.stageWorld.movingGoal;
+        const phaseRad = (this.stageAnimMs / oneWayMs) * Math.PI;
+        const prevOffsetY = this.goalOffsetY;
+        this.goalOffsetY = Math.sin(phaseRad) * amplitudeY;
+        const velY = (this.goalOffsetY - prevOffsetY) / Math.max(1, dtMs / 16.6667);
+
+        const platBody = this.stageWorld.terrainBodies[platformIndex];
+        const platBase = this.stageWorld.platformBasePositions[platformIndex];
+        if (platBody && platBase) {
+          Matter.Body.setPosition(platBody, { x: platBase.x, y: platBase.y + this.goalOffsetY });
+          Matter.Body.setVelocity(platBody, { x: 0, y: velY });
+        }
+        this.stageWorld.goalSensors.forEach((sensor, i) => {
+          const base = this.stageWorld.goalBasePositions[i];
+          if (base) {
+            Matter.Body.setPosition(sensor, { x: base.x, y: base.y + this.goalOffsetY });
+          }
+        });
+      }
+    }
+
     if (this.phase === PHASES.READY) {
+      return;
+    }
+
+    if (this.phase === PHASES.STAGE_INTRO) {
+      if (performance.now() >= this.phaseEndTimeMs) {
+        this.phaseEndTimeMs = performance.now() + 1500;
+        this._setPhase(PHASES.THINK_PROMPT);
+      }
+      return;
+    }
+
+    if (this.phase === PHASES.THINK_PROMPT) {
+      if (performance.now() >= this.phaseEndTimeMs) {
+        this.phaseEndTimeMs = performance.now() + 3000;
+        this._setPhase(PHASES.POSE_PREVIEW);
+      }
+      return;
+    }
+
+    if (this.phase === PHASES.POSE_PREVIEW) {
       this.livePreviewCanvas = this.segmenter.updateLiveFrame(this.settings);
+      if (performance.now() >= this.phaseEndTimeMs) {
+        this.phaseEndTimeMs = performance.now() + 1500;
+        this._setPhase(PHASES.COUNTDOWN_PROMPT);
+      }
+      return;
+    }
+
+    if (this.phase === PHASES.COUNTDOWN_PROMPT) {
+      this.livePreviewCanvas = this.segmenter.updateLiveFrame(this.settings);
+      if (performance.now() >= this.phaseEndTimeMs) {
+        const durationMs = (this.settings?.countdownSeconds ?? 5) * 1000;
+        this.countdownRemainingMs = durationMs;
+        this.countdownEndTimeMs = performance.now() + durationMs;
+        this._setPhase(PHASES.COUNTDOWN);
+      }
       return;
     }
 
@@ -402,7 +509,11 @@ export class OodamaGame {
     drawStageBackground(ctx);
 
     // Layer 1: Player live silhouette, frozen shutter frame, OR captured physics blocks
-    if (this.phase === PHASES.READY || this.phase === PHASES.COUNTDOWN) {
+    if (
+      this.phase === PHASES.POSE_PREVIEW ||
+      this.phase === PHASES.COUNTDOWN_PROMPT ||
+      this.phase === PHASES.COUNTDOWN
+    ) {
       if (this.livePreviewCanvas) {
         ctx.save();
         ctx.shadowColor = COLORS.silhouetteOutline;
@@ -418,18 +529,20 @@ export class OodamaGame {
         ctx.drawImage(this.frozenRawFrame, 0, 0);
         ctx.restore();
       }
-    } else {
+    } else if (
+      this.phase === PHASES.BLOCK_FALLING ||
+      this.phase === PHASES.BALL_ROLLING ||
+      this.phase === PHASES.RESULT
+    ) {
       this._drawPlayerBlocks(ctx);
     }
 
-    // Layer 2: Stage 1 static terrain + goal flag + waiting/rolling ball
-    drawStageTerrain(ctx, {
+    // Layer 2: Current stage static terrain + goal flag + waiting/rolling ball
+    drawStageTerrain(ctx, this.currentStage, {
       showWaitingBall:
-        this.phase === PHASES.READY ||
-        this.phase === PHASES.COUNTDOWN ||
-        this.phase === PHASES.CAPTURING ||
-        this.phase === PHASES.BLOCK_FALLING,
+        this.phase !== PHASES.BALL_ROLLING && this.phase !== PHASES.RESULT,
       goalReached: this.result === RESULT_TYPES.CLEAR,
+      goalOffsetY: this.goalOffsetY,
     });
 
     if (this.ballBody) {

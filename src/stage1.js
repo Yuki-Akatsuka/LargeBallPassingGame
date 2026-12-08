@@ -227,6 +227,37 @@ export function drawGoalFlag(ctx, isReached = false) {
 }
 
 /**
+ * Erase Stage 1 static terrain regions (with a small safety margin) from a captured
+ * silhouette canvas so player blocks never spawn overlapping the green platforms.
+ * @param {HTMLCanvasElement} canvas
+ * @param {number} [marginPx=4]
+ */
+export function eraseStageTerrainFromCanvas(canvas, marginPx = 4) {
+  const ctx = canvas.getContext('2d');
+  const platforms = [
+    STAGE1_GEOMETRY.leftSlope,
+    STAGE1_GEOMETRY.rightSlope,
+    STAGE1_GEOMETRY.bottomFloor,
+  ];
+
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = '#000000';
+  for (const cfg of platforms) {
+    ctx.save();
+    ctx.translate(cfg.x, cfg.y);
+    ctx.rotate(cfg.angle);
+    const w = cfg.width + marginPx * 2;
+    const h = cfg.height + marginPx * 2;
+    ctx.beginPath();
+    ctx.roundRect(-w / 2, -h / 2, w, h, cfg.cornerRadius + marginPx);
+    ctx.fill();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+/**
  * Draw all Stage 1 static terrain elements + waiting ball indicator (before ball drops).
  * @param {CanvasRenderingContext2D} ctx
  * @param {object} options

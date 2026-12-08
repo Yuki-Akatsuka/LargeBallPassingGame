@@ -29,6 +29,7 @@ function saveSettings(settings) {
 
 const el = {
   canvas: document.getElementById('gameCanvas'),
+  stagePill: document.getElementById('stagePill'),
   statusDot: document.getElementById('statusDot'),
   statusText: document.getElementById('statusText'),
   debugToggleBtn: document.getElementById('debugToggleBtn'),
@@ -47,6 +48,8 @@ const el = {
 
   countdownOverlay: document.getElementById('countdownOverlay'),
   countdownNumber: document.getElementById('countdownNumber'),
+  telopOverlay: document.getElementById('telopOverlay'),
+  telopText: document.getElementById('telopText'),
   capturingOverlay: document.getElementById('capturingOverlay'),
   capturingText: document.getElementById('capturingText'),
   startBtn: document.getElementById('startBtn'),
@@ -169,10 +172,27 @@ function syncSettingsUI() {
   el.virtualBar.classList.toggle('hidden', !segmenter.virtualMode);
 }
 
-function syncPhaseUI({ phase, result, failReason, attemptsCount, blockCount, captureInfo }) {
+function syncPhaseUI({
+  phase,
+  result,
+  failReason,
+  currentStage = 1,
+  totalStages = 5,
+  attemptsLeft = 3,
+}) {
+  el.stagePill.textContent = `${currentStage}/${totalStages}`;
   el.countdownOverlay.classList.toggle('hidden', phase !== PHASES.COUNTDOWN);
   el.capturingOverlay.classList.toggle('hidden', phase !== PHASES.CAPTURING);
-  el.startBtn.classList.toggle('hidden', phase !== PHASES.READY);
+  el.startBtn.classList.add('hidden');
+
+  const showTelop = phase === PHASES.THINK_PROMPT || phase === PHASES.COUNTDOWN_PROMPT;
+  el.telopOverlay.classList.toggle('hidden', !showTelop);
+  if (phase === PHASES.THINK_PROMPT) {
+    el.telopText.textContent = '人ブロックの配置を考えて！';
+  } else if (phase === PHASES.COUNTDOWN_PROMPT) {
+    el.telopText.textContent = '撮影までのカウントダウンスタート';
+  }
+
   el.quickResetBtn.classList.toggle(
     'hidden',
     phase !== PHASES.BLOCK_FALLING && phase !== PHASES.BALL_ROLLING
@@ -184,52 +204,33 @@ function syncPhaseUI({ phase, result, failReason, attemptsCount, blockCount, cap
   if (phase === PHASES.READY) {
     lastDisplayedSecond = null;
     el.statusDot.classList.add('ready');
-    if (segmenter.virtualMode) {
-      el.statusText.textContent = 'テストポーズで「スタート」を押してください';
-    } else if (!segmenter.cameraReady) {
-      el.statusText.textContent = 'カメラ接続待ち...';
-    } else if (!segmenter.segmenterReady) {
-      el.statusText.textContent = 'AI人物切り抜きモデルを読み込み中...';
-    } else {
-      el.statusText.textContent = 'ポーズをきめて「スタート」！';
-    }
   } else if (phase === PHASES.COUNTDOWN) {
     el.statusDot.classList.add('active');
-    el.statusText.textContent = 'スマホから離れてポーズをとろう！';
-  } else if (phase === PHASES.CAPTURING) {
-    el.statusDot.classList.add('active');
-    el.statusText.textContent = '撮影フレームをAIで切り抜き中...';
-  } else if (phase === PHASES.BLOCK_FALLING) {
-    el.statusDot.classList.add('active');
-    const modelTag =
-      captureInfo?.modelUsed && captureInfo.modelUsed !== 'preview'
-        ? ` [${captureInfo.modelUsed}(${captureInfo.device}) ${captureInfo.elapsedMs}ms]`
-        : captureInfo?.fallbackReason
-          ? ' [プレビュー代用]'
-          : '';
-    el.statusText.textContent = `ブロック落下中（${blockCount}パーツ）${modelTag}`;
-  } else if (phase === PHASES.BALL_ROLLING) {
-    el.statusDot.classList.add('active');
-    const modelTag =
-      captureInfo?.modelUsed && captureInfo.modelUsed !== 'preview'
-        ? ` [${captureInfo.modelUsed}(${captureInfo.device}) ${captureInfo.elapsedMs}ms]`
-        : captureInfo?.fallbackReason
-          ? ' [プレビュー代用]'
-          : '';
-    el.statusText.textContent = `おおだま転がり中！${modelTag}`;
   } else if (phase === PHASES.RESULT) {
+    lastDisplayedSecond = null;
     const isClear = result === RESULT_TYPES.CLEAR;
     el.resultCard.classList.toggle('fail', !isClear);
-    el.resultBadge.textContent = `STAGE 1 ・ ${attemptsCount}回目`;
+    el.resultBadge.textContent = `STAGE ${currentStage}/${totalStages}`;
+
     if (isClear) {
       el.statusDot.classList.add('ready');
-      el.statusText.textContent = 'ステージクリア！';
-      el.resultTitle.textContent = 'クリア！';
-      el.resultMessage.textContent = 'おおだまが白のゴール旗にとどいた！';
-    } else {
-      el.statusText.textContent = 'ざんねん！もういちど挑戦しよう';
+      if (currentStage >= totalStages) {
+        el.resultTitle.textContent = '全ステージクリア！';
+        el.resultMessage.textContent = 'おめでとう！全5ステージを突破した！';
+        el.retryBtn.textContent = '最初からあそぶ';
+      } else {
+        el.resultTitle.textContent = 'クリア！';
+        el.resultMessage.textContent = 'おおだまが白のゴール旗にとどいた！';
+        el.retryBtn.textContent = 'つぎのステージへ';
+      }
+    } else if (attemptsLeft > 0) {
       el.resultTitle.textContent = 'しっぱい…';
-      el.resultMessage.textContent = failReason || 'ゴールに届かなかった！ポーズを変えてみよう';
+      el.resultMessage.textContent = `${failReason || 'ゴールに届かなかった！'}（のこり ${attemptsLeft} 回）`;
+      el.retryBtn.textContent = `もう一度（のこり ${attemptsLeft} 回）`;
+    } else {
+      el.resultTitle.textContent = 'ゲームオーバー';
+      el.resultMessage.textContent = '3回失敗しました。ステージ1から再挑戦しよう！';
+      el.retryBtn.textContent = '最初からやり直す';
     }
   }
 }
@@ -284,7 +285,13 @@ el.startBtn.addEventListener('click', () => {
 });
 
 el.retryBtn.addEventListener('click', () => {
-  game.resetToReady();
+  if (game.result === RESULT_TYPES.CLEAR) {
+    game.nextStage();
+  } else if (game.attemptsLeft > 0) {
+    game.resetToReady();
+  } else {
+    game.startNewGame();
+  }
 });
 
 el.quickResetBtn.addEventListener('click', () => {
@@ -442,6 +449,7 @@ el.dismissPortraitBtn.addEventListener('click', () => {
 
 el.enterStageBtn.addEventListener('click', () => {
   el.titleOverlay.classList.add('hidden');
+  game.startNewGame();
 });
 
 // Boot application

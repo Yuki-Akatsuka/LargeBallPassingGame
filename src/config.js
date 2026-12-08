@@ -6,8 +6,12 @@ export const STAGE_WIDTH = 1280;
 export const STAGE_HEIGHT = 720;
 
 export const PHASES = Object.freeze({
-  READY: 'READY',
-  COUNTDOWN: 'COUNTDOWN',
+  READY: 'READY', // Waiting on title screen
+  STAGE_INTRO: 'STAGE_INTRO', // 1s: show stage without person
+  THINK_PROMPT: 'THINK_PROMPT', // 1s: "人ブロックの配置を考えて！"
+  POSE_PREVIEW: 'POSE_PREVIEW', // 3s: project person onto stage
+  COUNTDOWN_PROMPT: 'COUNTDOWN_PROMPT', // 1s: "撮影までのカウントダウンスタート"
+  COUNTDOWN: 'COUNTDOWN', // 5s: top-right countdown
   CAPTURING: 'CAPTURING',
   BLOCK_FALLING: 'BLOCK_FALLING',
   BALL_ROLLING: 'BALL_ROLLING',
@@ -76,8 +80,8 @@ export const PHYSICS_CONFIG = Object.freeze({
   maxFallDurationMs: 4500,
 
   // Big orange ball (おおだま - elastic rubber gym ball)
-  ballRadius: 78,
-  ballSpawnX: 640,
+  ballRadius: 72,
+  ballSpawnX: 980,
   ballSpawnY: 106,
   ballRestitution: 0.58,
   ballFriction: 0.015,
